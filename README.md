@@ -146,6 +146,7 @@ Bans are in hours: 0 expires at once, so there is no permanent ban; use a large 
 
 ## Versions
 
+- **1.1.4** (2026-12-19): game updates install again: SteamCMD's depotcache is kept on the install volume (`flux-steam/depotcache`), an update that ends `state is 0x6` (Steam refuses an old build's manifest to an anonymous login) is retried once as a new install over the files (the `appmanifest` kept as `.pre-fresh` and put back if it does not finish), and a stop during the Steam download is a stop (exit 0), not a crash (exit 42).
 - **1.1.3** (2026-11-18): an `enabledMutations` value below 0.000001 is written in fixed notation (it used to be `1e-05`, which neither the image nor the panel could read back, so the whole mutation list came back empty).
 - **1.1.2** (2026-10-20): `QueryPort` written to Game.ini as the game port. It is the port the
   server registers with Epic Online Services, so the in-game server list sent every player of a

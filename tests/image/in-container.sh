@@ -39,9 +39,9 @@ check "the unit tests pass with the image's Python" "0" "$(status bash -c 'cd /t
 cat >/usr/local/bin/steamcmd <<'STUB'
 #!/bin/bash
 dir=""
+echo "$*" >>/tmp/steamcmd-calls
 while [ $# -gt 0 ]; do [ "$1" = "+force_install_dir" ] && dir="$2"; shift; done
 [ -n "${dir}" ] || exit 0
-echo "$*" >>/tmp/steamcmd-calls
 # Like SteamCMD: an installed build is updated from its manifest in the depot cache; without it the
 # manifest is asked of Steam, which refuses any build but the public one (/tmp/standin-build).
 acf="${dir}/steamapps/appmanifest_412680.acf"
