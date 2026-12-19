@@ -236,6 +236,24 @@ check "a bare hash too" "0" "$(sha256sum "${tmp}/lib.so" | cut -d' ' -f1 >"${tmp
 check "a different file" "1" "$(printf 'other' >"${tmp}/other.so"; status flux_sha256_matches "${tmp}/lib.so.sha256" "${tmp}/other.so")"
 check "an HTML error page is no checksum" "1" "$(printf '<html>' >"${tmp}/bad"; status flux_sha256_matches "${tmp}/bad" "${tmp}/lib.so")"
 
+# --- Steam: the depot cache and a refused manifest -------------------------------------------
+denial="[2026-12-19 02:04:52] CDepotDownloadMgr::BYldRequestDepotManifest(App: 412680, Depot: 412681, Manifest: 992661325890226997, branch: ): Failed to get manifest request code, 'Access Denied'"
+check "a refused manifest of the app is seen" "0" "$(status flux_manifest_denied 412680 <<<"${denial}")"
+check "one of another app is not" "1" "$(status flux_manifest_denied 228980 <<<"${denial}")"
+check "a failure without the refusal is not" "1" "$(status flux_manifest_denied 412680 <<<"[x] AppID 412680 update canceled : Failed downloading 1 manifests (No connection)")"
+check "an empty log is not" "1" "$(status flux_manifest_denied 412680 </dev/null)"
+mkdir -p "${tmp}/steam/depotcache"
+echo m >"${tmp}/steam/depotcache/412681_1.manifest"
+check "the depot cache is linked to the install volume" "0" "$(status flux_link_depotcache "${tmp}/steam/depotcache" "${tmp}/srv/flux-depotcache")"
+check "as a link" "${tmp}/srv/flux-depotcache" "$(readlink "${tmp}/steam/depotcache")"
+check "keeping the manifests it held" "m" "$(cat "${tmp}/srv/flux-depotcache/412681_1.manifest")"
+check "linking again changes nothing" "0" "$(status flux_link_depotcache "${tmp}/steam/depotcache" "${tmp}/srv/flux-depotcache")"
+rm -rf "${tmp}/steam"
+check "a new container's missing cache is linked too" "0" "$(status flux_link_depotcache "${tmp}/steam/depotcache" "${tmp}/srv/flux-depotcache")"
+check "and finds the manifests on the volume" "m" "$(cat "${tmp}/steam/depotcache/412681_1.manifest")"
+check "the size of a missing file is 0" "0" "$(flux_file_size "${tmp}/none")"
+check "the size of a file" "2" "$(flux_file_size "${tmp}/srv/flux-depotcache/412681_1.manifest")"
+
 # --- flux.log: local, rotated, migrated; the start-up banner -------------------------------------
 lt="$(mktemp -d)"
 rule='====================================================================='

@@ -5,6 +5,10 @@ The Isle (Evrima) dedicated server for [Flux](https://runonflux.io), as
 installed and updated with SteamCMD on every start, run as an unprivileged user, under a
 supervisor that:
 
+- keeps SteamCMD's depot cache on the install volume (`flux-steam/depotcache`): it holds the installed build's
+  manifest, which an update starts from and which Steam refuses an anonymous login once a newer build is public. An
+  update that still ends `state is 0x6` is done once as a new install over the installed files (the ~1.5 GB is
+  downloaded again); its `appmanifest` is kept as `.pre-fresh` and put back if that does not finish, a stop included.
 - writes `Game.ini` from the environment and the hub's panel: name, players, password, queue,
   admins, whitelist, VIPs, playable classes, AI (density, classes), growth, migrations, weather,
   day length, diets, mutations, spawning... (keys the server writes itself are kept)

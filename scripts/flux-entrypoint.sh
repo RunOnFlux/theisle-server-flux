@@ -107,15 +107,22 @@ term_handler() {
 trap term_handler TERM INT
 
 update_server() {
-  local attempt validate steam_pid rc
+  local attempt validate steam_pid rc seen refused fresh=0 acf="${s}/steamapps/appmanifest_${FLUX_STEAM_APP}.acf"
   if flux_truthy "${SKIP_UPDATE:-}" && [ -x "${s}/${FLUX_GAME_BINARY}" ]; then
     flux_log "SKIP_UPDATE is set: not updating the server files"
     return 0
   fi
   isle state updating "Downloading the server from Steam"
   flux_log "updating the server from Steam (app ${FLUX_STEAM_APP}, branch ${FLUX_STEAM_BRANCH})"
+  if ! flux_link_depotcache "${FLUX_STEAM_HOME}/depotcache" "${s}/flux-steam/depotcache"; then
+    flux_log "WARN could not keep SteamCMD's depotcache on the install volume"
+  fi
+  # A stop in the middle of a fresh install leaves the old build's record only as .pre-fresh.
+  [ ! -f "${acf}" ] && [ -f "${acf}.pre-fresh" ] && [ -x "${s}/${FLUX_GAME_BINARY}" ] && cp -f "${acf}.pre-fresh" "${acf}"
   validate=""
   for attempt in 1 2 3 4 5; do
+    [ "${terminating}" = "1" ] && break
+    seen="$(flux_file_size "${FLUX_STEAM_CONTENT_LOG}")"
     # In the background and waited for: a foreground command would hold off the TERM trap until
     # it ended, and Docker's 10 seconds would end the container mid-download instead.
     # shellcheck disable=SC2086  # validate is "" or "validate"
@@ -125,17 +132,38 @@ update_server() {
     rc=$?
     if [ "${terminating}" = "1" ]; then
       kill "${steam_pid}" 2>/dev/null
-      return 1
+      break
     fi
     if [ "${rc}" = "0" ]; then
-      flux_log "server build $(flux_installed_build "${s}/steamapps/appmanifest_${FLUX_STEAM_APP}.acf")"
+      rm -f "${acf}.pre-fresh"
+      flux_log "server build $(flux_installed_build "${acf}")"
       return 0
     fi
-    [ "${terminating}" = "1" ] && return 1
-    validate="validate"
-    flux_log "WARN steamcmd failed (attempt ${attempt}/5): $(grep -aE 'ERROR|Error|error' /tmp/steamcmd.log | tail -1 | tr -d '\r'); retrying in 5s with validate"
-    sleep 5
+    if grep -aqE "state is 0x6( |$)" /tmp/steamcmd.log && [ "${fresh}" = "0" ] && [ -f "${acf}" ]; then
+      # An update from build A to B needs A's depot manifests (the depotcache, kept on this volume
+      # above). When they are gone Steam does not hand an old manifest to an anonymous login, and
+      # neither a retry nor validate gets past it: only an install over the top without A's record
+      # does. Once per update.
+      refused=""
+      if tail -c +"$((seen + 1))" "${FLUX_STEAM_CONTENT_LOG}" 2>/dev/null | flux_manifest_denied "${FLUX_STEAM_APP}"; then
+        refused=" (Steam refused the manifest of build $(flux_installed_build "${acf}"))"
+      fi
+      fresh=1
+      validate=""
+      [ -f "${acf}.pre-fresh" ] || cp -f "${acf}" "${acf}.pre-fresh"
+      rm -rf "${acf}" "${s}/steamapps/downloading" "${s}/steamapps/temp"
+      flux_log "WARN the installed build cannot be updated${refused}; updating as a new install over its files"
+    else
+      validate="validate"
+    fi
+    flux_log "WARN steamcmd failed (attempt ${attempt}/5): $(grep -aE 'ERROR|Error|error' /tmp/steamcmd.log | tail -1 | tr -d '\r'); retrying in 5s${validate:+ with validate}"
+    sleep 5 &
+    wait $!
   done
+  # The install over the top did not finish: put the old build's record back, so the update
+  # watcher still knows which build is running.
+  [ "${fresh}" = "1" ] && [ -f "${acf}.pre-fresh" ] && cp -f "${acf}.pre-fresh" "${acf}"
+  [ "${terminating}" = "1" ] && return 2
   if [ -x "${s}/${FLUX_GAME_BINARY}" ]; then
     flux_log "WARN could not update from Steam; starting the build already installed"
     return 0
@@ -346,7 +374,8 @@ start_generation() {
   generation=$((generation + 1))
   rm -f "${FLUX_RESTART_MARKER}"
 
-  update_server || return 1
+  update_server
+  case $? in 0) ;; 2) return 2 ;; *) return 1 ;; esac
   [ "${terminating}" = "1" ] && return 2
   # An update restart that did not reach its build: remembered, so it is not tried every half hour.
   if [[ "${last_reason:-}" == "planned: game update "*" -> "* ]]; then

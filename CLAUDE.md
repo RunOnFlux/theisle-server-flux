@@ -37,4 +37,11 @@ A change to what the image does bumps `VERSION` and gets a line under "Versions"
 - **IslePilot is preloaded into the game's exec only** (`env LD_PRELOAD=...`): its constructor
   starts a thread in anything that loads it. Root here cannot read uid 1000's `/proc/<pid>/maps`
   (no CAP_SYS_PTRACE): read it through `setpriv` as the server user.
+- **Steam refuses an anonymous login the manifest of any build but the public one**, and SteamCMD needs the installed
+  build's manifest to update from it. So SteamCMD's `depotcache` (`/root/.local/share/Steam`, the supervisor runs as
+  root) is a link to `${FLUX_SERVER_DIR}/flux-steam/depotcache`: it lives as long as the install it describes. An update
+  that still ends `state is 0x6` is retried once as a new install over the files (the `appmanifest` kept as
+  `.pre-fresh`, put back if it does not finish, a stop included; the new install downloads the ~1.5 GB again, so it
+  needs that much free on the install volume). `validate` does not help: it starts from the same manifest.
+  `update_server` returns 2 for a stop, which `start_generation` passes on (exit 0, "stopped"), never 42.
 - **flux.log is local** (`${FLUX_SERVER_DIR}/flux-logs/flux.log`, 5 MB + one `.1`, on the `ml:` mount), never the synced data volume. `flux_log_migrate` moves an older `flux/flux.log` there once. `entrypoint` creates the dir explicitly. The start-up banner is `flux_banner "<game>"` (container start and every generation); keep its text.
