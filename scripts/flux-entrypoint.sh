@@ -193,6 +193,9 @@ prepare_user() {
   mkdir -p "${home}/.steam/sdk64"
   cp -f /root/.local/share/Steam/steamcmd/linux64/steamclient.so "${home}/.steam/sdk64/" 2>/dev/null
   chown -R "${FLUX_UID}:${FLUX_UID}" "${home}/.steam" "${d}/Saved"
+  flux_logs_off_sync "${d}/Saved" "${FLUX_GAME_LOG_DIR}" \
+    || flux_log "WARN Saved/Logs could not be moved off the synced volume"
+  chown -R "${FLUX_UID}:${FLUX_UID}" "${FLUX_GAME_LOG_DIR}"
   chown "${FLUX_UID}:${FLUX_UID}" "${s}/TheIsle" 2>/dev/null
 }
 

@@ -39,7 +39,7 @@ prints the join password in plain text, so it is not one of the commands `flux-i
 
 | Path | Flux mount | What |
 |---|---|---|
-| `/mnt/isle/data` | `g:` (synced) | `Saved/` (the install's `TheIsle/Saved` links here: `PlayerData/` with the encrypted player database and `PlayerBans.json`, `Config/LinuxServer/Game.ini`, logs) and `flux/` (state, settings, the RCON password, backups) |
+| `/mnt/isle/data` | `g:` (synced) | `Saved/` (the install's `TheIsle/Saved` links here: `PlayerData/` with the encrypted player database and `PlayerBans.json`, `Config/LinuxServer/Game.ini`; `Saved/Logs` is a link to `flux-logs/game/` on the install volume, never synced) and `flux/` (state, settings, the RCON password, backups) |
 | `/mnt/isle/server` | `ml:server` (local) | the game, ~1.5 GB, and our `flux-logs/flux.log` (5 MB, one `.1`). Downloaded again on a new node |
 
 Spec: `g:/mnt/isle/data|ml:server:/mnt/isle/server`.
@@ -146,6 +146,7 @@ Bans are in hours: 0 expires at once, so there is no permanent ban; use a large 
 
 ## Versions
 
+- **1.1.5** (2026-12-30): the game log is no longer synced to the standby node: `Saved/Logs` is a link to `flux-logs/game/` on the local install volume (what an older image wrote is moved there on the first start).
 - **1.1.4** (2026-12-19): game updates install again: SteamCMD's depotcache is kept on the install volume (`flux-steam/depotcache`), an update that ends `state is 0x6` (Steam refuses an old build's manifest to an anonymous login) is retried once as a new install over the files (the `appmanifest` kept as `.pre-fresh` and put back if it does not finish), and a stop during the Steam download is a stop (exit 0), not a crash (exit 42).
 - **1.1.3** (2026-11-18): an `enabledMutations` value below 0.000001 is written in fixed notation (it used to be `1e-05`, which neither the image nor the panel could read back, so the whole mutation list came back empty).
 - **1.1.2** (2026-10-20): `QueryPort` written to Game.ini as the game port. It is the port the

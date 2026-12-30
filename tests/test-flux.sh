@@ -277,5 +277,21 @@ check "and deleted from the data volume" "1" "$(status test -e "${lt}/old.log")"
 check "migrating with nothing to migrate is harmless" "0" "$(FLUX_LOG="${lt}/mig.log" status flux_log_migrate "${lt}/old.log")"
 rm -rf "${lt}"
 
+# --- Saved/Logs: a link to the local volume, never synced ----------------------------------------
+gl="$(mktemp -d)"
+mkdir -p "${gl}/Saved/Logs" && echo old >"${gl}/Saved/Logs/TheIsle.log"
+flux_logs_off_sync "${gl}/Saved" "${gl}/local/game"
+check "Saved/Logs is a link to the local folder" "${gl}/local/game" "$(readlink "${gl}/Saved/Logs")"
+check "the older log was moved there" "old" "$(cat "${gl}/local/game/TheIsle.log")"
+check "a second run is harmless" "0" "$(status flux_logs_off_sync "${gl}/Saved" "${gl}/local/game")"
+check "and leaves no link inside the folder" "1" "$(find "${gl}/local/game" -mindepth 1 | wc -l)"
+rm "${gl}/Saved/Logs"
+flux_logs_off_sync "${gl}/Saved" "${gl}/local/game"
+check "a Saved/ without Logs gets the link" "old" "$(cat "${gl}/Saved/Logs/TheIsle.log")"
+mkdir -p "${gl}/S2/Logs" && echo keep >"${gl}/S2/Logs/a" && : >"${gl}/file"
+check "a target that cannot be made fails" "1" "$(status flux_logs_off_sync "${gl}/S2" "${gl}/file/game")"
+check "and the logs stay where they were" "keep" "$(cat "${gl}/S2/Logs/a")"
+rm -rf "${gl}"
+
 printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
 [ "${fail}" = "0" ]

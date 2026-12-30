@@ -16,6 +16,7 @@ FLUX_STATE_DIR="${FLUX_STATE_DIR:-${FLUX_DATA_DIR}/flux}"
 # volume that would be constant Syncthing traffic. One rotated copy (flux.log.1).
 FLUX_LOG_DIR="${FLUX_LOG_DIR:-${FLUX_SERVER_DIR}/flux-logs}"
 FLUX_LOG="${FLUX_LOG-${FLUX_LOG_DIR}/flux.log}"
+FLUX_GAME_LOG_DIR="${FLUX_GAME_LOG_DIR:-${FLUX_LOG_DIR}/game}"
 FLUX_LOG_MAX_BYTES="${FLUX_LOG_MAX_BYTES:-5242880}"
 FLUX_BACKUP_DIR="${FLUX_BACKUP_DIR:-${FLUX_STATE_DIR}/backups}"
 FLUX_STEAM_APP="${FLUX_STEAM_APP:-412680}"
@@ -79,6 +80,21 @@ flux_log_migrate() {
     rm -f "${old}" "${old}.tmp"
   done
   return 0
+}
+
+# The game's own log folder, Saved/Logs, is a link to the local install volume: Saved/ is synced
+# to the standby, and Syncthing rewrote the whole TheIsle.log there every time the game appended
+# to it. $1 = the Saved directory, $2 = where the logs live. A folder an older image made is
+# moved across first; if that fails it stays where it is. Called before every start, since a
+# restore swaps Saved/ out.
+flux_logs_off_sync() {
+  local link="$1/Logs" target="$2"
+  mkdir -p "${target}" || return 1
+  if [ -d "${link}" ] && [ ! -L "${link}" ]; then
+    cp -a "${link}/." "${target}/" || return 1
+    rm -rf "${link}" || return 1
+  fi
+  [ "$(readlink "${link}")" = "${target}" ] || ln -sfn "${target}" "${link}"
 }
 
 # Keeps the last $2 lines of $1. Checked cheaply first: most calls change nothing.

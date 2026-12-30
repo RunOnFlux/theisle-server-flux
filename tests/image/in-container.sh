@@ -239,6 +239,7 @@ mv -f /usr/local/bin/steamcmd.real /usr/local/bin/steamcmd
 
 # --- flux.log is local; the banner ----------------------------------------------------------------
 logf=/mnt/isle/server/flux-logs/flux.log
+check "Saved/Logs links to the install volume" "/mnt/isle/server/flux-logs/game" "$(readlink "${data}/Saved/Logs")"
 check "flux.log is on the install volume" "0" "$(status test -s "${logf}")"
 check "and not on the synced data volume" "1" "$(status test -e "${data}/flux/flux.log")"
 check "the banner is in the container output" "0" "$(status grep -q 'The Isle server image by FluxCloud - https://runonflux.com' /tmp/entry.log)"
