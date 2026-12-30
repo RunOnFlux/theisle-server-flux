@@ -293,5 +293,18 @@ check "a target that cannot be made fails" "1" "$(status flux_logs_off_sync "${g
 check "and the logs stay where they were" "keep" "$(cat "${gl}/S2/Logs/a")"
 rm -rf "${gl}"
 
+# --- a log moves off the volume whole, or not at all ----------------------------------------------
+mt="$(mktemp -d)"
+mkdir -p "${mt}/old/sub" && echo line >"${mt}/old/sub/a.log"
+FLUX_MOVE_SPARE_KB=999999999999 flux_move_logs "${mt}/old" "${mt}/new"
+check "without room nothing moves" "line" "$(cat "${mt}/old/sub/a.log")"
+check "and no partial copy is left" "0" "$(find "${mt}" -name 'a.log*' -path '*/new/*' | wc -l)"
+flux_move_logs "${mt}/old" "${mt}/new"
+check "with room the file moves" "line 0" "$(cat "${mt}/new/sub/a.log") $(find "${mt}/old" -type f | wc -l)"
+echo stale >"${mt}/old/sub/a.log" && touch -d '2000-01-01' "${mt}/old/sub/a.log"
+flux_move_logs "${mt}/old" "${mt}/new"
+check "an older file does not replace a newer one" "line" "$(cat "${mt}/new/sub/a.log")"
+rm -rf "${mt}"
+
 printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
 [ "${fail}" = "0" ]
