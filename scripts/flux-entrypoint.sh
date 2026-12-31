@@ -338,7 +338,10 @@ restore_saved() {
     # Back where it was, or the server would start on a new, empty world.
     [ -e "${d}/Saved" ] || mv "${d}/Saved.before-restore" "${d}/Saved"
     flux_log "WARN restore: flux/backups/${name} could not be put in place; the previous state stays"
-    rm -rf "${stage}"
+    for old in "${stage}/Saved"/Logs.old-*; do
+      [ -d "${old}" ] && [ -d "${d}/Saved" ] && mv "${old}" "${d}/Saved/"
+    done
+    compgen -G "${stage}/Saved/Logs.old-*" >/dev/null || rm -rf "${stage}"
     return 1
   fi
   rm -rf "${stage}"

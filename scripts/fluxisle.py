@@ -1056,8 +1056,11 @@ def cmd_backups():
 def backups_to_prune(backups, keep, now):
     """backups: [{"name", "at"}] (any order). The ones to delete: everything but the newest `keep`,
     the newest one older than a day and the newest older than a week (a crash loop can never rotate
-    every good backup away), and the previous image's safety backup (made once)."""
-    ordered = sorted(backups, key=lambda b: b["name"], reverse=True)
+    every good backup away), and the previous image's safety backup (made once). One named ahead
+    of this clock (made on a node whose clock ran fast) is kept and not counted among the newest,
+    or it would rotate out the backups made here."""
+    ahead = time.strftime("%Y%m%d-%H%M%S", time.gmtime(now + 300))
+    ordered = sorted((b for b in backups if b["name"][:15] <= ahead), key=lambda b: b["name"], reverse=True)
     kept = {b["name"] for b in ordered[:max(keep, 1)]}
     for age in (86400, 7 * 86400):
         older = next((b for b in ordered if now - b["at"] >= age), None)

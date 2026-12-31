@@ -114,6 +114,11 @@ now = 1791720000
 bs = [{"name": f"202610{d:02d}-000000-theisle.tar.gz", "at": now - (11 - d) * 86400} for d in range(1, 12)]
 bs.append({"name": "20260901-000000-theisle-legacy.tar.gz", "at": now - 40 * 86400})
 print(" ".join(sorted(set(b["name"] for b in bs) - set(t.backups_to_prune(bs, 2, now)))))')"
+check "backups dated ahead of this clock do not rotate out the ones made here" \
+  "" "$(py '
+now = 1791720000
+bs = [{"name": n, "at": now} for n in ("20261011-120000-theisle.tar.gz", "20261011-115959-theisle-pre-restore.tar.gz", "20261012-000000-theisle.tar.gz", "20261012-010000-theisle.tar.gz")]
+print(" ".join(t.backups_to_prune(bs, 2, now)))')"
 check "restore refuses a path" "2" "$(status isle restore ../x.tar.gz)"
 check "restore refuses a missing backup" "2" "$(status isle restore 20261011-000000-theisle.tar.gz)"
 mkdir -p "${data}/flux/backups" && echo x >"${data}/flux/backups/20261011-000000-theisle.tar.gz"
