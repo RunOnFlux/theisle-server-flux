@@ -322,8 +322,18 @@ restore_saved() {
     [ -d "${old}" ] && mv "${old}" "${stage}/Saved/"
   done
   [ -d "${d}/Saved" ] && mv "${d}/Saved" "${d}/Saved.before-restore"
-  mv "${stage}/Saved" "${d}/Saved" && rm -rf "${stage}" "${d}/Saved.before-restore"
-  flux_log "restore: flux/backups/${name} is in place$([ "${FLUX_BACKUP_KEEP}" -gt 0 ] 2>/dev/null && echo " (the state before it is in the pre-restore backup)")"
+  if ! mv "${stage}/Saved" "${d}/Saved"; then
+    flux_log "WARN restore: flux/backups/${name} could not be put in place; the previous state is in Saved.before-restore"
+    return 1
+  fi
+  rm -rf "${stage}"
+  # With backups off no safety backup was made: the previous world stays beside the restored one.
+  if [ "${FLUX_BACKUP_KEEP}" -gt 0 ] 2>/dev/null; then
+    rm -rf "${d}/Saved.before-restore"
+    flux_log "restore: flux/backups/${name} is in place (the state before it is in the pre-restore backup)"
+  else
+    flux_log "restore: flux/backups/${name} is in place (backups are off: the state before it is in Saved.before-restore)"
+  fi
 }
 
 # shellcheck disable=SC2329  # run in the background below

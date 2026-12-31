@@ -361,5 +361,30 @@ env -i PATH="${PATH}" FLUX_DATA_DIR="${leg}" python3 scripts/fluxisle.py migrate
 check "the database moved and the local log is untouched" "db newer legacy" "$(cat "${leg}/Saved/PlayerData/TheIslePersistence.db") $(cat "${mt}/local/TheIsle.log") $(cat "${leg}"/Saved/Logs.old-legacy-*/TheIsle.log)"
 rm -rf "${mt}"
 
+# --- a restore never leaves the world it replaces without a copy -----------------------------------
+rt="$(mktemp -d)"
+# shellcheck disable=SC2034,SC2329  # read by the functions taken from the entrypoint
+restore_case() { # $1 = FLUX_BACKUP_KEEP, $2 = "broken" for a safety backup that cannot be compressed
+  rm -rf "${rt:?}/data" && mkdir -p "${rt}/data/Saved/PlayerData" "${rt}/data/flux/backups"
+  echo v1 >"${rt}/data/Saved/PlayerData/db" && tar -C "${rt}/data" -czf "${rt}/data/flux/backups/b.tar.gz" Saved
+  echo v2 >"${rt}/data/Saved/PlayerData/db"
+  (
+    d="${rt}/data" FLUX_BACKUP_DIR="${rt}/data/flux/backups" FLUX_BACKUP_KEEP="$1" FLUX_BACKUP_MIN_AGE_MINUTES=0 broken="${2:-}"
+    flux_log() { :; }
+    python3() { :; }
+    tar() {
+      case "${broken} $*" in "broken "*" -czf "*) return 1 ;; esac
+      command tar "$@"
+    }
+    eval "$(sed -n '/^backup_saved() {/,/^}/p;/^restore_saved() {/,/^}/p' scripts/flux-entrypoint.sh)"
+    restore_saved b.tar.gz
+    echo "$? $(cat "${d}/Saved/PlayerData/db") $(cat "${d}/Saved.before-restore/PlayerData/db" 2>/dev/null || echo -)"
+  )
+}
+check "a failed safety backup changes nothing" "1 v2 -" "$(restore_case 5 broken)"
+check "a restore with a safety backup drops the old copy" "0 v1 -" "$(restore_case 5)"
+check "with backups off the previous world is kept beside it" "0 v1 v2" "$(restore_case 0)"
+rm -rf "${rt}"
+
 printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
 [ "${fail}" = "0" ]
