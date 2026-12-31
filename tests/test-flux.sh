@@ -387,6 +387,7 @@ check "with backups off the previous world is kept beside it" "0 v1 v2" "$(resto
 restore_case 5 >/dev/null
 check "a restore prunes nothing: not the archive chosen, not the safety backup" "1" "$(status test -e "${rt}/data/pruned")"
 restore_case 0 >/dev/null
+# shellcheck disable=SC2034,SC2329  # read by the functions taken from the entrypoint
 (
   d="${rt}/data" FLUX_BACKUP_DIR="${rt}/data/flux/backups" FLUX_BACKUP_KEEP=0
   flux_log() { :; }
