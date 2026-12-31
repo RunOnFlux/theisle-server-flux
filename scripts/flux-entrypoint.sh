@@ -186,6 +186,13 @@ link_saved() {
   ln -s "${d}/Saved" "${saved}"
 }
 
+# A flux-lib.sh function as the game's user: the volumes are the owner's, and a link planted there
+# must not steer a root write. From /: find fails when it cannot return to where it started.
+as_game() {
+  setpriv --reuid="${FLUX_UID}" --regid="${FLUX_UID}" --init-groups \
+    bash -c 'cd / && source /opt/flux/flux-lib.sh && "$@"' flux "$@"
+}
+
 # The unprivileged user owns what the server writes; Steam's client library where it looks.
 prepare_user() {
   local home
@@ -193,19 +200,21 @@ prepare_user() {
   mkdir -p "${home}/.steam/sdk64"
   cp -f /root/.local/share/Steam/steamcmd/linux64/steamclient.so "${home}/.steam/sdk64/" 2>/dev/null
   chown -R "${FLUX_UID}:${FLUX_UID}" "${home}/.steam" "${d}/Saved"
-  flux_logs_off_sync "${d}/Saved" "${FLUX_GAME_LOG_DIR}" \
-    || flux_log "WARN Saved/Logs could not be moved off the synced volume"
+  mkdir -p "${FLUX_GAME_LOG_DIR}"
   chown -R "${FLUX_UID}:${FLUX_UID}" "${FLUX_GAME_LOG_DIR}"
+  as_game flux_logs_off_sync "${d}/Saved" "${FLUX_GAME_LOG_DIR}" \
+    || flux_log "WARN old logs stay on the synced volume (Saved/Logs.old-*) until they can be moved"
   chown "${FLUX_UID}:${FLUX_UID}" "${s}/TheIsle" 2>/dev/null
 }
 
 # IslePilot, when the owner turned it on in the panel (flux-isle islepilot on): the newest plugin
 # downloaded into the install and checked against its .sha256, then linked from flux/islepilot on
-# the data volume. The plugin keeps its key, config and log beside the path it was loaded from,
-# so they are synced and the key survives a move to another node. A failed download starts the
+# the data volume. The plugin keeps its key, config and log beside the path it was loaded from:
+# the first two are synced, so the key survives a move to another node; the logs are linked out. A failed download starts the
 # copy already here; with none, the server starts without it. Sets islepilot_so.
 islepilot_prepare() {
   local dir="${d}/flux/islepilot" local_dir="${s}/islepilot" lib="libisleplugin.so" error="" f
+  local logs="${FLUX_LOG_DIR}/islepilot"
   islepilot_so=""
   islepilot_from=0
   if ! isle islepilot-enabled; then
@@ -233,8 +242,13 @@ islepilot_prepare() {
   fi
   chmod 0644 "${local_dir}/${lib}"
   ln -sfn "${local_dir}/${lib}" "${dir}/${lib}"
-  for f in "${dir}"/*.log "${dir}"/*.jsonl; do
-    [ -f "${f}" ] && flux_trim_file "${f}" "${ISLEPILOT_LOG_MAX_LINES}"
+  mkdir -p "${logs}"
+  chown -R "${FLUX_UID}:${FLUX_UID}" "${logs}"
+  chown -R -h "${FLUX_UID}:${FLUX_UID}" "${dir}"
+  as_game flux_islepilot_logs "${dir}" "${logs}" \
+    || flux_log "WARN IslePilot: old logs stay on the synced volume until they can be moved"
+  for f in "${logs}"/*.log "${logs}"/*.jsonl; do
+    [ -f "${f}" ] && as_game flux_trim_file "${f}" "${ISLEPILOT_LOG_MAX_LINES}"
   done
   chown -R -h "${FLUX_UID}:${FLUX_UID}" "${dir}"
   [ -f "${dir}/islepilot-plugin.log" ] && islepilot_from="$(wc -l <"${dir}/islepilot-plugin.log")"
@@ -266,7 +280,7 @@ backup_saved() {
   name="$(date -u +%Y%m%d-%H%M%S)-theisle$([ "${why}" = "pre-restore" ] && echo "-pre-restore").tar.gz"
   out="${FLUX_BACKUP_DIR}/${name}"
   stage="$(mktemp -d)"
-  if (cd "${d}" && tar --exclude='Saved/Logs' --exclude='Saved/Demos' --exclude='Saved/Crashes' -cf - Saved) | tar -C "${stage}" -xf - 2>/dev/null \
+  if (cd "${d}" && tar --exclude='Saved/Logs' --exclude='Saved/Logs.old-*' --exclude='Saved/Demos' --exclude='Saved/Crashes' -cf - Saved) | tar -C "${stage}" -xf - 2>/dev/null \
     && tar -C "${stage}" -czf "${out}.part" Saved && mv "${out}.part" "${out}"; then
     flux_log "backup (${why}): flux/backups/${name}, $(du -h "${out}" | cut -f1)"
   else

@@ -117,7 +117,9 @@ print(" ".join(sorted(set(b["name"] for b in bs) - set(t.backups_to_prune(bs, 2,
 check "restore refuses a path" "2" "$(status isle restore ../x.tar.gz)"
 check "restore refuses a missing backup" "2" "$(status isle restore 20261011-000000-theisle.tar.gz)"
 mkdir -p "${data}/flux/backups" && echo x >"${data}/flux/backups/20261011-000000-theisle.tar.gz"
-check "restore of an existing backup is queued (no server running)" "next start" "$(env -i PATH="${PATH}" FLUX_DATA_DIR="${data}" FLUX_RESTORE_MARKER="${tmp}/restore" python3 scripts/fluxisle.py restore 20261011-000000-theisle.tar.gz | python3 -c 'import json,sys;print(json.load(sys.stdin)["appliesOn"])')"
+# A stub pgrep: the restore signals every Isle server it finds, and this machine may run one.
+mkdir -p "${tmp}/stub" && printf '#!/bin/sh\nexit 1\n' >"${tmp}/stub/pgrep" && chmod +x "${tmp}/stub/pgrep"
+check "restore of an existing backup is queued (no server running)" "next start" "$(env -i PATH="${tmp}/stub:${PATH}" FLUX_DATA_DIR="${data}" FLUX_RESTORE_MARKER="${tmp}/restore" FLUX_RESTART_MARKER="${tmp}/restart" python3 scripts/fluxisle.py restore 20261011-000000-theisle.tar.gz | python3 -c 'import json,sys;print(json.load(sys.stdin)["appliesOn"])')"
 check "the marker names it" "20261011-000000-theisle.tar.gz" "$(cat "${tmp}/restore")"
 check "backups are listed" "20261011-000000-theisle.tar.gz" "$(isle backups | python3 -c 'import json,sys;print(json.load(sys.stdin)["backups"][0]["name"])')"
 
@@ -322,6 +324,28 @@ for run in 1 2 3; do
   flux_move_log "${mt}/src" "${mt}/a.log"
 done
 check "a name reused again and again keeps every copy" "run1 run2 run3" "$(cat "${mt}"/a.log* | sort | tr '\n' ' ' | sed 's/ $//')"
+rm -rf "${mt}"
+
+# --- the link comes first; what cannot move waits, and an older file is kept ------------------------
+mt="$(mktemp -d)"
+echo old >"${mt}/src" && touch -d '2000-01-01' "${mt}/src" && echo new >"${mt}/dst"
+flux_move_log "${mt}/src" "${mt}/dst"
+check "an older file is kept beside the newer one" "new old" "$(cat "${mt}/dst") $(cat "${mt}/dst.prev")"
+rm -rf "${mt}"
+
+mt="$(mktemp -d)"
+mkdir -p "${mt}/S/Logs" && echo engine >"${mt}/S/Logs/TheIsle.log"
+FLUX_MOVE_SPARE_KB=999999999999 flux_logs_off_sync "${mt}/S" "${mt}/local"
+check "without room the link is made all the same" "${mt}/local engine" "$(readlink "${mt}/S/Logs") $(cat "${mt}"/S/Logs.old-*/TheIsle.log)"
+flux_logs_off_sync "${mt}/S" "${mt}/local"
+check "with room what was set aside moves" "engine Logs" "$(cat "${mt}/local/TheIsle.log") $(ls "${mt}/S")"
+mkdir -p "${mt}/pilot" && echo p >"${mt}/pilot/islepilot-plugin.log" && echo key >"${mt}/pilot/islepilot-config.json"
+flux_islepilot_logs "${mt}/pilot" "${mt}/pl"
+check "IslePilot's log is a link to the local copy" "${mt}/pl/islepilot-plugin.log p" "$(readlink "${mt}/pilot/islepilot-plugin.log") $(cat "${mt}/pl/islepilot-plugin.log")"
+check "its config stays a file" "1" "$(status test -L "${mt}/pilot/islepilot-config.json")"
+echo q >>"${mt}/pilot/islepilot-plugin.log"
+flux_islepilot_logs "${mt}/pilot" "${mt}/pl"
+check "a second start changes nothing" "p q" "$(tr '\n' ' ' <"${mt}/pl/islepilot-plugin.log" | sed 's/ $//')"
 rm -rf "${mt}"
 
 printf '\n%d passed, %d failed\n' "${pass}" "${fail}"

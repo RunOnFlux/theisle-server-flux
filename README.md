@@ -146,6 +146,7 @@ Bans are in hours: 0 expires at once, so there is no permanent ban; use a large 
 
 ## Versions
 
+- **1.1.6** (2026-12-31): IslePilot's logs are links to `flux-logs/islepilot/` too; `Saved/Logs` is linked even without room to move the old logs (they wait in `Saved/Logs.old-*`); a restored older log no longer replaces or loses anything (kept as `.prev`); the legacy migration works with the link in place. Going back to 1.1.4 or older: create `flux-logs/game/` on the install volume, owned by uid 1000, or delete the `Saved/Logs` link first.
 - **1.1.5** (2026-12-30): the game log is no longer synced to the standby node: `Saved/Logs` is a link to `flux-logs/game/` on the local install volume (what an older image wrote is moved there on the first start).
 - **1.1.4** (2026-12-19): game updates install again: SteamCMD's depotcache is kept on the install volume (`flux-steam/depotcache`), an update that ends `state is 0x6` (Steam refuses an old build's manifest to an anonymous login) is retried once as a new install over the files (the `appmanifest` kept as `.pre-fresh` and put back if it does not finish), and a stop during the Steam download is a stop (exit 0), not a crash (exit 42).
 - **1.1.3** (2026-11-18): an `enabledMutations` value below 0.000001 is written in fixed notation (it used to be `1e-05`, which neither the image nor the panel could read back, so the whole mutation list came back empty).

@@ -88,13 +88,46 @@ flux_log_migrate() {
 # moved across first; if that fails it stays where it is. Called before every start, since a
 # restore swaps Saved/ out.
 flux_logs_off_sync() {
-  local link="$1/Logs" target="$2"
-  mkdir -p "${target}" || return 1
+  local link="$1/Logs" target="$2" aside old rc=0
+  mkdir -p "${target}" "$(dirname "${link}")" || return 1
   if [ -d "${link}" ] && [ ! -L "${link}" ]; then
-    flux_move_logs "${link}" "${target}" || return 1
-    rm -rf "${link}" || return 1
+    [ ! "${link}" -ef "${target}" ] || return 1
+    aside="$(mktemp -u "${link}.old-XXXXXX")"
+    mv -T "${link}" "${aside}" || return 1
   fi
-  [ "$(readlink "${link}")" = "${target}" ] || ln -sfn "${target}" "${link}"
+  [ "$(readlink "${link}")" = "${target}" ] || ln -sfn "${target}" "${link}" || return 1
+  # What was set aside moves over now, or on a later start when there is room.
+  for old in "${link}".old-*; do
+    [ -d "${old}" ] && [ ! -L "${old}" ] || continue
+    if flux_move_logs "${old}" "${target}"; then
+      rm -rf "${old}" || rc=1
+    else
+      rc=1
+    fi
+  done
+  return "${rc}"
+}
+
+# IslePilot writes its logs beside the path it was loaded from, $1 = flux/islepilot on the synced
+# volume. Each becomes a link into $2, on the local volume; a real file is set aside, linked, and
+# moved over (now, or on a later start when there is room). The key and config stay where they are.
+flux_islepilot_logs() {
+  local dir="$1" target="$2" f name rc=0
+  mkdir -p "${target}" || return 1
+  for f in "${dir}"/*.log "${dir}"/*.jsonl; do
+    [ -f "${f}" ] && [ ! -L "${f}" ] || continue
+    mv -f "${f}" "$(mktemp -u "${f}.old-XXXXXX")" || return 1
+  done
+  for name in islepilot-plugin.log islepilot-moverec.jsonl; do
+    [ -L "${dir}/${name}" ] || ln -s "${target}/${name}" "${dir}/${name}" || rc=1
+  done
+  for f in "${dir}"/*.old-*; do
+    [ -f "${f}" ] || continue
+    name="${f##*/}" && name="${name%.old-*}"
+    [ -L "${dir}/${name}" ] || ln -s "${target}/${name}" "${dir}/${name}" || rc=1
+    flux_move_log "${f}" "${target}/${name}" || rc=1
+  done
+  return "${rc}"
 }
 
 # Keeps the last $2 lines of $1. Checked cheaply first: most calls change nothing.
@@ -291,13 +324,14 @@ flux_sha256_matches() {
 # Moves one log file off the synced volume. The copy goes under a temporary name and only a whole
 # one takes the real name, so the original is never deleted on a partial copy; nothing is copied
 # without room for it (and FLUX_MOVE_SPARE_KB to spare), so a migration cannot fill the volume the
-# game saves to. A newer file already at $2 wins. $1 = the file, $2 = where it goes.
+# game saves to. A newer file already at $2 keeps its name. $1 = the file, $2 = where it goes.
 flux_move_log() {
   local src="$1" dst="$2" part="$2.part" need avail
   [ ! "${src}" -ef "${dst}" ] || return 1
+  # An older file (a restore) does not take a newer one's name: it is kept beside it.
   if [ -e "${dst}" ] && [ "${dst}" -nt "${src}" ]; then
-    rm -f "${src}"
-    return
+    dst="${dst}.prev"
+    part="${dst}.part"
   fi
   mkdir -p "$(dirname "${dst}")" || return 1
   need=$((($(stat -c %s "${src}") + 1023) / 1024))
