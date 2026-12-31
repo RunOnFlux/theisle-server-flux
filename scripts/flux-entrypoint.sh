@@ -268,7 +268,7 @@ newest_backup_age() {
 # archive tar itself calls inconsistent ("file changed as we read it"). The copy is made right
 # after an RCON save, and the database, its WAL and SHM are copied together. $1 = why, $2 = force.
 backup_saved() {
-  local why="$1" force="${2:-}" out name stage age
+  local why="$1" force="${2:-}" out name stage age rc=0
   [ "${FLUX_BACKUP_KEEP}" -gt 0 ] 2>/dev/null || return 0
   [ -d "${d}/Saved/PlayerData" ] || return 0
   if [ "${why}" = "start" ] && [ -z "${force}" ] && age="$(newest_backup_age)" && [ -n "${age}" ] \
@@ -286,9 +286,11 @@ backup_saved() {
   else
     rm -f "${out}.part"
     flux_log "WARN backup (${why}) failed"
+    rc=1
   fi
   rm -rf "${stage}"
   python3 /opt/flux/fluxisle.py prune-backups "${FLUX_BACKUP_KEEP}" | while IFS= read -r line; do flux_log "${line#\# }"; done
+  return "${rc}"
 }
 
 # A backup asked for by the panel (flux-isle restore): with the server stopped, a safety backup
@@ -302,7 +304,11 @@ restore_saved() {
     flux_log "WARN restore: flux/backups/${name} does not exist"
     return 1
   fi
-  backup_saved "pre-restore" force
+  # Without it the restore would delete the current world with no copy of it anywhere.
+  if ! backup_saved "pre-restore" force; then
+    flux_log "WARN restore: what is there now could not be backed up; nothing changed"
+    return 1
+  fi
   stage="$(mktemp -d -p "${d}" .restore-XXXXXX)"
   if ! tar -C "${stage}" -xzf "${FLUX_BACKUP_DIR}/${name}" || [ ! -d "${stage}/Saved" ]; then
     flux_log "WARN restore: flux/backups/${name} could not be unpacked; nothing changed"
@@ -310,9 +316,14 @@ restore_saved() {
     return 1
   fi
   rm -rf "${d}/Saved.before-restore"
+  # Old logs still waiting for room to move are in no backup: carried into the restored Saved/.
+  local old
+  for old in "${d}/Saved"/Logs.old-*; do
+    [ -d "${old}" ] && mv "${old}" "${stage}/Saved/"
+  done
   [ -d "${d}/Saved" ] && mv "${d}/Saved" "${d}/Saved.before-restore"
   mv "${stage}/Saved" "${d}/Saved" && rm -rf "${stage}" "${d}/Saved.before-restore"
-  flux_log "restore: flux/backups/${name} is in place (the state before it is in the pre-restore backup)"
+  flux_log "restore: flux/backups/${name} is in place$([ "${FLUX_BACKUP_KEEP}" -gt 0 ] 2>/dev/null && echo " (the state before it is in the pre-restore backup)")"
 }
 
 # shellcheck disable=SC2329  # run in the background below

@@ -348,5 +348,18 @@ flux_islepilot_logs "${mt}/pilot" "${mt}/pl"
 check "a second start changes nothing" "p q" "$(tr '\n' ' ' <"${mt}/pl/islepilot-plugin.log" | sed 's/ $//')"
 rm -rf "${mt}"
 
+mt="$(mktemp -d)"
+mkdir -p "${mt}/pilot" && echo k >"${mt}/pilot/islepilot-config.json.old-2026"
+flux_islepilot_logs "${mt}/pilot" "${mt}/pl"
+check "a copy of the config is the owner's, and stays" "1 k" "$(status test -L "${mt}/pilot/islepilot-config.json.old-2026") $(cat "${mt}/pilot/islepilot-config.json.old-2026")"
+# The legacy migration with Saved/Logs already a link: the old logs are set aside, not copied.
+leg="${mt}/legacy"
+mkdir -p "${leg}/TheIsle/Saved/PlayerData" "${leg}/TheIsle/Saved/Logs" "${leg}/Saved" "${mt}/local"
+echo db >"${leg}/TheIsle/Saved/PlayerData/TheIslePersistence.db" && echo legacy >"${leg}/TheIsle/Saved/Logs/TheIsle.log"
+echo newer >"${mt}/local/TheIsle.log" && ln -s "${mt}/local" "${leg}/Saved/Logs"
+env -i PATH="${PATH}" FLUX_DATA_DIR="${leg}" python3 scripts/fluxisle.py migrate-legacy >/dev/null 2>&1
+check "the database moved and the local log is untouched" "db newer legacy" "$(cat "${leg}/Saved/PlayerData/TheIslePersistence.db") $(cat "${mt}/local/TheIsle.log") $(cat "${leg}"/Saved/Logs.old-legacy-*/TheIsle.log)"
+rm -rf "${mt}"
+
 printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
 [ "${fail}" = "0" ]

@@ -121,7 +121,7 @@ flux_islepilot_logs() {
   for name in islepilot-plugin.log islepilot-moverec.jsonl; do
     [ -L "${dir}/${name}" ] || ln -s "${target}/${name}" "${dir}/${name}" || rc=1
   done
-  for f in "${dir}"/*.old-*; do
+  for f in "${dir}"/*.log.old-* "${dir}"/*.jsonl.old-*; do
     [ -f "${f}" ] || continue
     name="${f##*/}" && name="${name%.old-*}"
     [ -L "${dir}/${name}" ] || ln -s "${target}/${name}" "${dir}/${name}" || rc=1
@@ -328,6 +328,9 @@ flux_sha256_matches() {
 flux_move_log() {
   local src="$1" dst="$2" part="$2.part" need avail
   [ ! "${src}" -ef "${dst}" ] || return 1
+  # Copied and then not removable (root-owned, moving as the game user) would be copied again on
+  # every start: left until ownership is fixed.
+  [ -w "$(dirname "${src}")" ] || return 1
   # An older file (a restore) does not take a newer one's name: it is kept beside it.
   if [ -e "${dst}" ] && [ "${dst}" -nt "${src}" ]; then
     dst="${dst}.prev"

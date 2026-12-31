@@ -993,15 +993,16 @@ def cmd_migrate_legacy():
             for child in os.listdir(LEGACY_SAVED):
                 src, dst = os.path.join(LEGACY_SAVED, child), os.path.join(SAVED_DIR, child)
                 if child == "Logs" and os.path.islink(dst):
-                    # A link to the local volume, maybe to a folder not there yet.
-                    dst = os.path.realpath(dst)
-                    os.makedirs(dst, exist_ok=True)
+                    # Saved/Logs is already on the local volume. Only a rename here (no copy that
+                    # can run out of room): the entrypoint moves what is set aside.
+                    os.replace(src, os.path.join(SAVED_DIR, f"Logs.old-legacy-{stamp}"))
+                    continue
                 if os.path.isdir(src) and os.path.isdir(dst):
                     for root, dirs, files in os.walk(src):
                         rel = os.path.relpath(root, src)
                         os.makedirs(os.path.join(dst, rel), exist_ok=True)
                         for f in files:
-                            shutil.move(os.path.join(root, f), os.path.join(dst, rel, f))  # may cross volumes
+                            os.replace(os.path.join(root, f), os.path.join(dst, rel, f))
                 else:
                     if os.path.exists(dst):
                         shutil.rmtree(dst) if os.path.isdir(dst) and not os.path.islink(dst) else os.remove(dst)
