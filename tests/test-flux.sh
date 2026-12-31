@@ -371,7 +371,7 @@ restore_case() { # $1 = FLUX_BACKUP_KEEP, $2 = "broken" for a safety backup that
   (
     d="${rt}/data" FLUX_BACKUP_DIR="${rt}/data/flux/backups" FLUX_BACKUP_KEEP="$1" FLUX_BACKUP_MIN_AGE_MINUTES=0 broken="${2:-}"
     flux_log() { :; }
-    python3() { :; }
+    python3() { : >"${d}/pruned"; }
     tar() {
       case "${broken} $*" in "broken "*" -czf "*) return 1 ;; esac
       command tar "$@"
@@ -384,6 +384,16 @@ restore_case() { # $1 = FLUX_BACKUP_KEEP, $2 = "broken" for a safety backup that
 check "a failed safety backup changes nothing" "1 v2 -" "$(restore_case 5 broken)"
 check "a restore with a safety backup drops the old copy" "0 v1 -" "$(restore_case 5)"
 check "with backups off the previous world is kept beside it" "0 v1 v2" "$(restore_case 0)"
+restore_case 5 >/dev/null
+check "a restore prunes nothing: not the archive chosen, not the safety backup" "1" "$(status test -e "${rt}/data/pruned")"
+restore_case 0 >/dev/null
+(
+  d="${rt}/data" FLUX_BACKUP_DIR="${rt}/data/flux/backups" FLUX_BACKUP_KEEP=0
+  flux_log() { :; }
+  eval "$(sed -n '/^backup_saved() {/,/^}/p;/^restore_saved() {/,/^}/p' scripts/flux-entrypoint.sh)"
+  restore_saved b.tar.gz
+)
+check "a second restore with backups off keeps the first world" "v2" "$(cat "${rt}"/data/Saved.before-restore-*/PlayerData/db)"
 rm -rf "${rt}"
 
 printf '\n%d passed, %d failed\n' "${pass}" "${fail}"

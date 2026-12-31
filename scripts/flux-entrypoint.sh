@@ -289,7 +289,11 @@ backup_saved() {
     rc=1
   fi
   rm -rf "${stage}"
-  python3 /opt/flux/fluxisle.py prune-backups "${FLUX_BACKUP_KEEP}" | while IFS= read -r line; do flux_log "${line#\# }"; done
+  # Never before a restore: it could delete the archive being restored, or (names dated ahead of
+  # this node's clock) the safety backup itself. The next backup prunes.
+  if [ "${why}" != "pre-restore" ]; then
+    python3 /opt/flux/fluxisle.py prune-backups "${FLUX_BACKUP_KEEP}" | while IFS= read -r line; do flux_log "${line#\# }"; done
+  fi
   return "${rc}"
 }
 
@@ -315,7 +319,15 @@ restore_saved() {
     rm -rf "${stage}"
     return 1
   fi
-  rm -rf "${d}/Saved.before-restore"
+  # One left over (backups off, or a restore that did not finish) may be the only copy of a
+  # world: kept under another name, never deleted.
+  if [ -e "${d}/Saved.before-restore" ]; then
+    mv -T "${d}/Saved.before-restore" "$(mktemp -u "${d}/Saved.before-restore-XXXXXX")" || {
+      flux_log "WARN restore: Saved.before-restore could not be set aside; nothing changed"
+      rm -rf "${stage}"
+      return 1
+    }
+  fi
   # Old logs still waiting for room to move are in no backup: carried into the restored Saved/.
   local old
   for old in "${d}/Saved"/Logs.old-*; do
@@ -323,7 +335,10 @@ restore_saved() {
   done
   [ -d "${d}/Saved" ] && mv "${d}/Saved" "${d}/Saved.before-restore"
   if ! mv "${stage}/Saved" "${d}/Saved"; then
-    flux_log "WARN restore: flux/backups/${name} could not be put in place; the previous state is in Saved.before-restore"
+    # Back where it was, or the server would start on a new, empty world.
+    [ -e "${d}/Saved" ] || mv "${d}/Saved.before-restore" "${d}/Saved"
+    flux_log "WARN restore: flux/backups/${name} could not be put in place; the previous state stays"
+    rm -rf "${stage}"
     return 1
   fi
   rm -rf "${stage}"
