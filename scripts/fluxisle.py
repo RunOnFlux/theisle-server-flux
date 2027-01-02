@@ -995,7 +995,7 @@ def cmd_migrate_legacy():
                 if child == "Logs" and os.path.islink(dst):
                     # Saved/Logs is already on the local volume. Only a rename here (no copy that
                     # can run out of room): the entrypoint moves what is set aside.
-                    os.replace(src, os.path.join(SAVED_DIR, f"Logs.old-legacy-{stamp}"))
+                    os.replace(src, os.path.join(SAVED_DIR, f"Logs.old-flux-{secrets.token_hex(3)}"))
                     continue
                 if os.path.isdir(src) and os.path.isdir(dst):
                     for root, dirs, files in os.walk(src):

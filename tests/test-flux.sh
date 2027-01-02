@@ -363,7 +363,7 @@ mkdir -p "${leg}/TheIsle/Saved/PlayerData" "${leg}/TheIsle/Saved/Logs" "${leg}/S
 echo db >"${leg}/TheIsle/Saved/PlayerData/TheIslePersistence.db" && echo legacy >"${leg}/TheIsle/Saved/Logs/TheIsle.log"
 echo newer >"${mt}/local/TheIsle.log" && ln -s "${mt}/local" "${leg}/Saved/Logs"
 env -i PATH="${PATH}" FLUX_DATA_DIR="${leg}" python3 scripts/fluxisle.py migrate-legacy >/dev/null 2>&1
-check "the database moved and the local log is untouched" "db newer legacy" "$(cat "${leg}/Saved/PlayerData/TheIslePersistence.db") $(cat "${mt}/local/TheIsle.log") $(cat "${leg}"/Saved/Logs.old-legacy-*/TheIsle.log)"
+check "the database moved and the local log is untouched" "db newer legacy" "$(cat "${leg}/Saved/PlayerData/TheIslePersistence.db") $(cat "${mt}/local/TheIsle.log") $(cat "${leg}"/Saved/Logs.old-flux-??????/TheIsle.log)"
 rm -rf "${mt}"
 
 # --- a restore never leaves the world it replaces without a copy -----------------------------------
@@ -401,6 +401,16 @@ restore_case 0 >/dev/null
 )
 check "a second restore with backups off keeps the first world" "v2" "$(cat "${rt}"/data/Saved.before-restore-*/PlayerData/db)"
 rm -rf "${rt}"
+
+# --- only what the move itself set aside is touched: not a name somebody made by hand --------------
+mt="$(mktemp -d)"
+mkdir -p "${mt}/S/Logs.old-keepme" && echo mine >"${mt}/S/Logs.old-keepme/a.log"
+flux_logs_off_sync "${mt}/S" "${mt}/local"
+check "a folder somebody named Logs.old-keepme stays on the volume" "mine" "$(cat "${mt}/S/Logs.old-keepme/a.log" 2>/dev/null)"
+mkdir -p "${mt}/pilot" && echo mine >"${mt}/pilot/islepilot-plugin.log.old-mine"
+flux_islepilot_logs "${mt}/pilot" "${mt}/pilot-local"
+check "nor is a hand-made IslePilot log copy moved" "mine" "$(cat "${mt}/pilot/islepilot-plugin.log.old-mine" 2>/dev/null)"
+rm -rf "${mt}"
 
 printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
 [ "${fail}" = "0" ]

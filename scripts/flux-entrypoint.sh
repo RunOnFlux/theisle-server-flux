@@ -203,7 +203,7 @@ prepare_user() {
   mkdir -p "${FLUX_GAME_LOG_DIR}"
   chown -R "${FLUX_UID}:${FLUX_UID}" "${FLUX_GAME_LOG_DIR}"
   as_game flux_logs_off_sync "${d}/Saved" "${FLUX_GAME_LOG_DIR}" \
-    || flux_log "WARN old logs stay on the synced volume (Saved/Logs.old-*) until they can be moved"
+    || flux_log "WARN old logs stay on the synced volume (Saved/Logs.old-flux-*) until they can be moved"
   chown "${FLUX_UID}:${FLUX_UID}" "${s}/TheIsle" 2>/dev/null
 }
 
@@ -280,7 +280,7 @@ backup_saved() {
   name="$(date -u +%Y%m%d-%H%M%S)-theisle$([ "${why}" = "pre-restore" ] && echo "-pre-restore").tar.gz"
   out="${FLUX_BACKUP_DIR}/${name}"
   stage="$(mktemp -d)"
-  if (cd "${d}" && tar --exclude='Saved/Logs' --exclude='Saved/Logs.old-*' --exclude='Saved/Demos' --exclude='Saved/Crashes' -cf - Saved) | tar -C "${stage}" -xf - 2>/dev/null \
+  if (cd "${d}" && tar --exclude='Saved/Logs' --exclude='Saved/Logs.old-flux-??????' --exclude='Saved/Demos' --exclude='Saved/Crashes' -cf - Saved) | tar -C "${stage}" -xf - 2>/dev/null \
     && tar -C "${stage}" -czf "${out}.part" Saved && mv "${out}.part" "${out}"; then
     flux_log "backup (${why}): flux/backups/${name}, $(du -h "${out}" | cut -f1)"
   else
@@ -330,7 +330,7 @@ restore_saved() {
   fi
   # Old logs still waiting for room to move are in no backup: carried into the restored Saved/.
   local old
-  for old in "${d}/Saved"/Logs.old-*; do
+  for old in "${d}/Saved"/Logs.old-flux-??????; do
     [ -d "${old}" ] && mv "${old}" "${stage}/Saved/"
   done
   [ -d "${d}/Saved" ] && mv "${d}/Saved" "${d}/Saved.before-restore"
@@ -338,10 +338,10 @@ restore_saved() {
     # Back where it was, or the server would start on a new, empty world.
     [ -e "${d}/Saved" ] || mv "${d}/Saved.before-restore" "${d}/Saved"
     flux_log "WARN restore: flux/backups/${name} could not be put in place; the previous state stays"
-    for old in "${stage}/Saved"/Logs.old-*; do
+    for old in "${stage}/Saved"/Logs.old-flux-??????; do
       [ -d "${old}" ] && [ -d "${d}/Saved" ] && mv "${old}" "${d}/Saved/"
     done
-    compgen -G "${stage}/Saved/Logs.old-*" >/dev/null || rm -rf "${stage}"
+    compgen -G "${stage}/Saved/Logs.old-flux-??????" >/dev/null || rm -rf "${stage}"
     return 1
   fi
   rm -rf "${stage}"

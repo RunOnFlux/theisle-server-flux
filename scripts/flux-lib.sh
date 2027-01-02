@@ -92,12 +92,12 @@ flux_logs_off_sync() {
   mkdir -p "${target}" "$(dirname "${link}")" || return 1
   if [ -d "${link}" ] && [ ! -L "${link}" ]; then
     [ ! "${link}" -ef "${target}" ] || return 1
-    aside="$(mktemp -u "${link}.old-XXXXXX")"
+    aside="$(mktemp -u "${link}.old-flux-XXXXXX")"
     mv -T "${link}" "${aside}" || return 1
   fi
   [ "$(readlink "${link}")" = "${target}" ] || ln -sfn "${target}" "${link}" || return 1
   # What was set aside moves over now, or on a later start when there is room.
-  for old in "${link}".old-*; do
+  for old in "${link}".old-flux-??????; do
     [ -d "${old}" ] && [ ! -L "${old}" ] || continue
     if flux_move_logs "${old}" "${target}"; then
       rm -rf "${old}" || rc=1
@@ -116,14 +116,14 @@ flux_islepilot_logs() {
   mkdir -p "${target}" || return 1
   for f in "${dir}"/*.log "${dir}"/*.jsonl; do
     [ -f "${f}" ] && [ ! -L "${f}" ] || continue
-    mv -f "${f}" "$(mktemp -u "${f}.old-XXXXXX")" || return 1
+    mv -f "${f}" "$(mktemp -u "${f}.old-flux-XXXXXX")" || return 1
   done
   for name in islepilot-plugin.log islepilot-moverec.jsonl; do
     [ -L "${dir}/${name}" ] || ln -s "${target}/${name}" "${dir}/${name}" || rc=1
   done
-  for f in "${dir}"/*.log.old-* "${dir}"/*.jsonl.old-*; do
+  for f in "${dir}"/*.log.old-flux-?????? "${dir}"/*.jsonl.old-flux-??????; do
     [ -f "${f}" ] || continue
-    name="${f##*/}" && name="${name%.old-*}"
+    name="${f##*/}" && name="${name%.old-flux-*}"
     [ -L "${dir}/${name}" ] || ln -s "${target}/${name}" "${dir}/${name}" || rc=1
     flux_move_log "${f}" "${target}/${name}" || rc=1
   done
